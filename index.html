@@ -194,6 +194,16 @@
     margin-top: 10px;
   }
 
+  .hero .chairman-name{
+    font-family: var(--serif-display);
+    font-weight: 700;
+    font-style: normal;
+    font-size: clamp(19px, 2.6vw, 24px);
+    color: var(--burgundy-deep);
+    margin-top: 10px;
+    letter-spacing: 0.01em;
+  }
+
   .scroll-hint{
     margin-top: 44px;
     font-size: 13px;
@@ -485,6 +495,7 @@
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
     gap: 28px;
+    align-items: start;
   }
 
   .wish-card{
@@ -518,12 +529,31 @@
     line-height: 1.7;
     color: var(--ink);
     margin: 0 0 20px;
+    white-space: pre-wrap;
   }
   .wish-card .signature{
     font-family: var(--script);
     font-size: 24px;
     color: var(--burgundy-deep);
     text-align: right;
+  }
+
+  /* hidden overflow wishes, shown after "Read All" / "Show More" */
+  .wish-card.hidden-extra{
+    display: none;
+  }
+  .wishes-grid.show-all .wish-card.hidden-extra{
+    display: block;
+  }
+
+  .wishes-count{
+    text-align:center;
+    font-family: var(--serif-head);
+    font-style: italic;
+    font-size: 14px;
+    color: var(--brown);
+    opacity:0.7;
+    margin: -32px 0 40px;
   }
 
   .read-all-btn-wrap{
@@ -707,7 +737,8 @@
   <h1>A Letter to Remember</h1>
   <p class="supporting">With Love, Respect &amp; Heartfelt Wishes</p>
   <p class="intro">Some moments deserve more than flowers. Some feelings deserve to be written and remembered.</p>
-  <p class="to-line">To Our Respected Chairperson</p>
+  <p class="to-line">To Our Respected Chairman</p>
+  <p class="chairman-name">Professor Dr. Mst. Nargis Akter, Ma'am</p>
   <div class="scroll-hint" aria-hidden="true">
     <span>scroll to begin</span>
     <span class="line"></span>
@@ -775,6 +806,7 @@
       <h2>21 Voices, One Heart</h2>
       <p>Different words, one feeling — a collection of heartfelt wishes from the students of Batch 21.</p>
     </div>
+    <p class="wishes-count" id="wishesCount"></p>
     <div class="wishes-grid" id="wishesGrid"></div>
     <div class="read-all-btn-wrap">
       <button class="ghost-btn" id="readAllBtn">Read All Wishes</button>
@@ -820,10 +852,13 @@
   "use strict";
 
   /* ============================================================
-     STUDENT WISHES — edit this array to update the messages
+     STUDENT WISHES — just add/remove objects in this array.
+     Any number of wishes works: the grid, the "show more" button
+     and the counter all adjust automatically. No other code
+     needs to change when you edit this list.
      ============================================================ */
   const wishes = [
-    { name: "Golam Rabby", message: "A well-deserved milestone and a remarkable new beginning! Mam,on becoming Chairman. May your leadership leave a lasting mark. Wishing you excellence in every step ahead! ❤️" }
+    { name: "Golam Rabby", message: "A well-deserved milestone and a remarkable new beginning! Mam, on becoming Chairman. May your leadership leave a lasting mark. Wishing you excellence in every step ahead! ❤️" },
     { name: "Raiyyan Alif", message: "Congratulations, Ma'am. Your guidance has always inspired us, and we know the department is in the best hands." },
     { name: "Jubayer Ahmed", message: "Wishing you a wonderful journey ahead as our Chairman Ma'am. Thank you for everything you've taught us so far." },
     { name: "AR Atik", message: "May your new role bring you as much joy as your lectures have brought us. Congratulations, Ma'am!" },
@@ -833,41 +868,95 @@
     { name: "Ishtiak Ayon", message: "This news brought a smile to the whole batch. Wishing you continued success and happiness, Ma'am." },
     { name: "Samir Tahrian", message: "Congratulations on your new role. We hope to see the same warmth and patience you've shown us in class." },
     { name: "Iffat Mokarrama Mim", message: "Warmest congratulations, Ma'am! Your mentorship and encouragement have always guided us forward, and we are thrilled to see you step into this new role. Wishing you continued success ahead." },
-    { name: "Shahriar Mokammel Shafeen", message: "Best wishes Ma'am, we are so happy to have you as our Chairman of the department" },
-    { name: "Ratul Hasan Saion", message: "Beyond the lessons , you've left us with inspiration that will last a lifetime. Wishing you success and happiness in every new chapter. Congratulations, Ma'am! " },
-    { name: "Bappi Hossain", message: "Congratulations, Ma’am! One of the most student-friendly and trusted persons is now our new Chairman. Wishing you great success in this new role!" },
+    { name: "Shahriar Mokammel Shafeen", message: "Best wishes Ma'am, we are so happy to have you as our Chairman of the department." },
+    { name: "Ratul Hasan Saion", message: "Beyond the lessons, you've left us with inspiration that will last a lifetime. Wishing you success and happiness in every new chapter. Congratulations, Ma'am!" },
+    { name: "Bappi Hossain", message: "Congratulations, Ma'am! One of the most student-friendly and trusted persons is now our new Chairman. Wishing you great success in this new role!" }
   ];
 
+  /* How many wish cards to show before the "Read All / Show More"
+     button is needed to reveal the rest. Set to a larger number
+     (or Infinity) if you want everything visible immediately. */
+  const INITIAL_VISIBLE = 9;
+
   /* ------------------------------------------------------------
-     Render wish cards
+     Render wish cards dynamically from the array above
      ------------------------------------------------------------ */
   const grid = document.getElementById('wishesGrid');
-  const tilts = [-1.5, 1, -0.8, 1.6, -1.2, 0.9, -1.8, 1.3];
+  const countLabel = document.getElementById('wishesCount');
+  const readAllBtn = document.getElementById('readAllBtn');
+  const tilts = [-1.5, 1, -0.8, 1.6, -1.2, 0.9, -1.8, 1.3, -1, 1.4, -0.6, 1.8];
 
-  wishes.forEach((w, i) => {
-    const card = document.createElement('article');
-    card.className = 'wish-card';
-    card.style.setProperty('--tilt', (tilts[i % tilts.length]) + 'deg');
+  function renderWishes(){
+    grid.innerHTML = '';
 
-    const mark = document.createElementNS('http://www.w3.org/2000/svg','svg');
-    mark.setAttribute('class','mark');
-    mark.setAttribute('viewBox','0 0 22 22');
-    mark.setAttribute('aria-hidden','true');
-    mark.innerHTML = '<path d="M4 11 Q11 2 18 11 Q11 20 4 11 Z"/>';
-    card.appendChild(mark);
+    wishes.forEach((w, i) => {
+      const card = document.createElement('article');
+      card.className = 'wish-card';
+      if (i >= INITIAL_VISIBLE) card.classList.add('hidden-extra');
+      card.style.setProperty('--tilt', (tilts[i % tilts.length]) + 'deg');
 
-    const msg = document.createElement('p');
-    msg.className = 'message';
-    msg.textContent = w.message;
-    card.appendChild(msg);
+      const mark = document.createElementNS('http://www.w3.org/2000/svg','svg');
+      mark.setAttribute('class','mark');
+      mark.setAttribute('viewBox','0 0 22 22');
+      mark.setAttribute('aria-hidden','true');
+      mark.innerHTML = '<path d="M4 11 Q11 2 18 11 Q11 20 4 11 Z"/>';
+      card.appendChild(mark);
 
-    const sig = document.createElement('p');
-    sig.className = 'signature';
-    sig.textContent = '— ' + w.name;
-    card.appendChild(sig);
+      const msg = document.createElement('p');
+      msg.className = 'message';
+      msg.textContent = w.message;
+      card.appendChild(msg);
 
-    grid.appendChild(card);
-  });
+      const sig = document.createElement('p');
+      sig.className = 'signature';
+      sig.textContent = '— ' + (w.name || 'Anonymous');
+      card.appendChild(sig);
+
+      grid.appendChild(card);
+    });
+
+    if (countLabel){
+      countLabel.textContent = wishes.length + (wishes.length === 1 ? ' wish shared so far' : ' wishes shared so far');
+    }
+
+    updateReadAllButton();
+    observeCards();
+  }
+
+  function updateReadAllButton(){
+    if (!readAllBtn) return;
+    const hasHidden = wishes.length > INITIAL_VISIBLE;
+    const showingAll = grid.classList.contains('show-all');
+
+    if (!hasHidden){
+      // Nothing is hidden, button just scrolls to the section
+      readAllBtn.textContent = 'Read All Wishes';
+      return;
+    }
+    readAllBtn.textContent = showingAll
+      ? 'Show Fewer Wishes'
+      : `Read All ${wishes.length} Wishes`;
+  }
+
+  /* ------------------------------------------------------------
+     Scroll reveal for wish cards (re-applied every render,
+     since cards are rebuilt from the array)
+     ------------------------------------------------------------ */
+  let cardObserver;
+  function observeCards(){
+    if (cardObserver) cardObserver.disconnect();
+    cardObserver = new IntersectionObserver((entries) => {
+      entries.forEach(entry => {
+        if (entry.isIntersecting){
+          entry.target.classList.add('in-view');
+          cardObserver.unobserve(entry.target);
+        }
+      });
+    }, { threshold: 0.15 });
+    document.querySelectorAll('.wish-card').forEach(c => cardObserver.observe(c));
+  }
+
+  renderWishes();
 
   /* ------------------------------------------------------------
      Envelope open interaction
@@ -894,7 +983,7 @@
   openBtn.addEventListener('click', openEnvelope);
 
   /* ------------------------------------------------------------
-     Scroll reveal: letter section + wish cards
+     Scroll reveal: letter section
      ------------------------------------------------------------ */
   const revealObserver = new IntersectionObserver((entries) => {
     entries.forEach(entry => {
@@ -906,20 +995,25 @@
   }, { threshold: 0.18 });
   revealObserver.observe(letterSection);
 
-  const cardObserver = new IntersectionObserver((entries) => {
-    entries.forEach(entry => {
-      if (entry.isIntersecting){
-        entry.target.classList.add('in-view');
-        cardObserver.unobserve(entry.target);
-      }
-    });
-  }, { threshold: 0.15 });
-  document.querySelectorAll('.wish-card').forEach(c => cardObserver.observe(c));
-
   /* ------------------------------------------------------------
-     Read All Wishes button
+     Read All Wishes / Show More button
      ------------------------------------------------------------ */
-  document.getElementById('readAllBtn').addEventListener('click', () => {
+  readAllBtn.addEventListener('click', () => {
+    const hasHidden = wishes.length > INITIAL_VISIBLE;
+
+    if (hasHidden && !grid.classList.contains('show-all')){
+      grid.classList.add('show-all');
+      updateReadAllButton();
+      // Reveal the newly shown cards immediately
+      document.querySelectorAll('.wish-card.hidden-extra').forEach(c => c.classList.add('in-view'));
+      return;
+    }
+    if (hasHidden && grid.classList.contains('show-all')){
+      grid.classList.remove('show-all');
+      updateReadAllButton();
+      document.getElementById('wishesSection').scrollIntoView({ behavior:'smooth', block:'start' });
+      return;
+    }
     document.getElementById('wishesSection').scrollIntoView({ behavior:'smooth', block:'start' });
   });
 
